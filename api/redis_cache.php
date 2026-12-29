@@ -36,7 +36,8 @@ class RedisCache {
         $normalizedRef = strtolower(trim($reference));
         $normalizedRef = preg_replace('/\s+/', ' ', $normalizedRef);
         
-        return "bible:" . md5($normalizedRef . ":" . $translation);
+        // Bei geändertem Auslesen hochzählen, sonst bleiben alte Texte bis zu 30 Tage stehen.
+        return "bible:v2:" . md5($normalizedRef . ":" . $translation);
     }
 
     public function get($reference, $translation) {

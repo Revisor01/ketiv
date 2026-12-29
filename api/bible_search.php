@@ -13,6 +13,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once 'auth.php';
 require_once 'database.php';
 require_once 'redis_cache.php';
+require_once 'lib/bibelstellen.php';
 
 function detectTestament($bookName) {
     $ntBooks = [
@@ -186,6 +187,24 @@ class BibleSearchAPI {
     
     private function parseReference($reference) {
         $originalReference = $reference;
+
+        $abschnitte = bibelstelleNachKapiteln($reference, function ($buch) {
+            return $this->resolveBookAbbreviation($buch)['name'];
+        });
+        if ($abschnitte === []) {
+            return null;
+        }
+        if ($abschnitte) {
+            $erster = $this->parseReference($abschnitte[0]['stelle']);
+            if (!$erster) {
+                return null;
+            }
+            $erster['original'] = $originalReference;
+            if (count($abschnitte) > 1) {
+                $erster['abschnitte'] = $abschnitte;
+            }
+            return $erster;
+        }
 
         // 1. Initialer Split: Buch/Kapitel vom Rest trennen
         if (!preg_match('/^(.+?)\s+(\d+),?\s*(.*)$/u', trim($reference), $matches)) {
@@ -440,6 +459,10 @@ class BibleSearchAPI {
             throw new Exception('Bible scraper not found');
         }
         
+        if (!empty($parsedRef['abschnitte'])) {
+            return $this->scrapeAbschnitte($parsedRef, $translation);
+        }
+
         // Alle komplexen Fälle über scrapeComplexReference, nur sie behandelt ausgeschlossene und optionale Verse.
         if (!empty($parsedRef['excluded_verses']) || !empty($parsedRef['optional_verses']) || !empty($parsedRef['suffixes']) || !empty($parsedRef['optional_suffixes']) || !empty($parsedRef['implicit_excluded_suffixes'])) {
             return $this->scrapeComplexReference($parsedRef, $translation);
@@ -488,6 +511,38 @@ class BibleSearchAPI {
         return $data;
     }
     
+    /** Stellen über mehrere Kapitel, z. B. "Jesaja 63,15-64,3": je Kapitel einmal abrufen. */
+    private function scrapeAbschnitte($parsedRef, $translation) {
+        $teile = [];
+        foreach ($parsedRef['abschnitte'] as $abschnitt) {
+            $einzeln = $this->parseReference($abschnitt['stelle']);
+            $daten = $einzeln ? $this->scrapeReference($einzeln, $translation) : null;
+            if (!$daten || empty($daten['text'])) {
+                throw new Exception('Failed to scrape ' . $abschnitt['stelle']);
+            }
+            $teile[] = [
+                'kapitel' => $einzeln['chapter'],
+                'erster_vers' => $einzeln['start_verse'],
+                'suffix' => $abschnitt['suffix'],
+                'daten' => $daten,
+            ];
+        }
+
+        $zusammen = bibelabschnitteZusammenfuehren($teile, function ($text) {
+            return $this->splitVerseText($text);
+        });
+
+        return [
+            'reference' => $parsedRef['original'],
+            'text' => $zusammen['text'],
+            'translation' => $teile[0]['daten']['translation'],
+            'source' => $teile[0]['daten']['source'],
+            'url' => $teile[0]['daten']['url'],
+            'testament' => $parsedRef['testament'],
+            'verses' => $zusammen['verses']
+        ];
+    }
+
     private function scrapeOptionalReference($parsedRef, $translation) {
         $book = $parsedRef['book'];
         $chapter = $parsedRef['chapter'];

@@ -4,6 +4,7 @@ from bs4 import BeautifulSoup
 import json
 import sys
 import re
+from bible_scraper import BibleScraper
 from bibleserver_links import generate_bibleserver_url
 
 # Verfügbare Übersetzungen mit vollständigen Namen
@@ -126,110 +127,11 @@ def extract_losungen_data():
         return {"error": str(e)}
 
 def get_bible_text_from_bibleserver(reference, translation='LUT'):
-    """Lädt spezifischen Bibelvers von ERF Bibleserver"""
-    try:
-        # Versnummer aus der Referenz extrahieren
-        verse_match = re.search(r'(\d+),(\d+)(?:-(\d+))?', reference)
-        if not verse_match:
-            return None
-            
-        chapter = verse_match.group(1)
-        start_verse = int(verse_match.group(2))
-        end_verse = int(verse_match.group(3)) if verse_match.group(3) else start_verse
-        
-        # URL formatieren
-        reference_clean = reference.replace(' ', '').replace(',', ',')
-        reference_clean = reference_clean.replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue')
-        reference_clean = reference_clean.replace('Ä', 'Ae').replace('Ö', 'Oe').replace('Ü', 'Ue')
-        reference_clean = reference_clean.replace('ß', 'ss')
-        
-        url = f"https://www.bibleserver.com/{translation}/{reference_clean}"
-        
-        headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-            'Accept-Language': 'de,en-US;q=0.7,en;q=0.3',
-        }
-        
-        response = requests.get(url, headers=headers, timeout=10)
-        
-        if response.status_code != 200:
-            return None
-            
-        # Verwende BeautifulSoup für präzise Extraktion
-        soup = BeautifulSoup(response.text, 'html.parser')
-        
-        verse_texts = []
-        
-        for verse_num in range(start_verse, end_verse + 1):
-            # Suche nach dem spezifischen Vers anhand der data-vid oder Klasse
-            verse_element = soup.find('span', attrs={'class': lambda x: x and f'v{verse_num}' in x}) or \
-                           soup.find('span', {'data-vid': True, 'class': lambda x: x and f'verse' in x})
-            
-            if not verse_element:
-                # Alternative: Suche nach span mit Versnummer
-                for span in soup.find_all('span', class_='verse'):
-                    verse_number_elem = span.find('span', class_='verse-number')
-                    if verse_number_elem and str(verse_num) in verse_number_elem.get_text():
-                        verse_element = span
-                        break
-            
-            if verse_element:
-                # Finde den verse-content span
-                verse_content = verse_element.find('span', class_='verse-content')
-                if verse_content:
-                    # Extrahiere nur den Text, ohne Versnummer und Fußnoten
-                    verse_text_elem = verse_content.find('span', class_='verse-content--hover')
-                    if verse_text_elem:
-                        # Entferne Fußnoten und Referenzen
-                        for footnote in verse_text_elem.find_all(['sup', 'span'], class_=['footnote', 'verse-references']):
-                            footnote.decompose()
-                        
-                        verse_text = verse_text_elem.get_text().strip()
-                        if verse_text:
-                            verse_texts.append(verse_text)
-        
-        if verse_texts:
-            combined_text = ' '.join(verse_texts)
-            # Klammer-Entfernung: Entferne alle Arten von Klammern komplett
-            combined_text = re.sub(r'\[\[\[.*?\]\]\]', '', combined_text)  # Dreifache eckige Klammern
-            combined_text = re.sub(r'\[\[.*?\]\]', '', combined_text)      # Doppelte eckige Klammern
-            combined_text = re.sub(r'\[.*?\]', '', combined_text)          # Einfache eckige Klammern
-            combined_text = re.sub(r'\{\{.*?\}\}', '', combined_text)      # Doppelte geschweifte Klammern
-            combined_text = re.sub(r'\{.*?\}', '', combined_text)          # Einfache geschweifte Klammern
-            combined_text = re.sub(r'⟨.*?⟩', '', combined_text)            # Spitze Klammern
-            combined_text = re.sub(r'\s+', ' ', combined_text).strip() # Mehrfache Leerzeichen normalisieren
-            return combined_text
-        
-        # Fallback: Direkter Text-Extraktion aus dem gesamten Kapitel
-        if not verse_texts and start_verse == end_verse:
-            # Suche alle Verse im Kapitel
-            all_verses = soup.find_all('span', class_='verse')
-            for verse_span in all_verses:
-                verse_num_elem = verse_span.find('span', class_='verse-number')
-                if verse_num_elem and str(start_verse) in verse_num_elem.get_text():
-                    content_elem = verse_span.find('span', class_='verse-content--hover')
-                    if content_elem:
-                        # Entferne Fußnoten und Referenzen
-                        for unwanted in content_elem.find_all(['sup', 'span'], class_=['footnote', 'verse-references']):
-                            unwanted.decompose()
-                        
-                        verse_text = content_elem.get_text().strip()
-                        if verse_text:
-                            # Klammer-Entfernung
-                            verse_text = re.sub(r'\[\[\[.*?\]\]\]', '', verse_text)
-                            verse_text = re.sub(r'\[\[.*?\]\]', '', verse_text)
-                            verse_text = re.sub(r'\[.*?\]', '', verse_text)
-                            verse_text = re.sub(r'\{\{.*?\}\}', '', verse_text)
-                            verse_text = re.sub(r'\{.*?\}', '', verse_text)
-                            verse_text = re.sub(r'⟨.*?⟩', '', verse_text)
-                            verse_text = re.sub(r'\s+', ' ', verse_text).strip()
-                            return verse_text
-        
-        return None
-        
-    except Exception as e:
-        return None
+    """Lädt eine Bibelstelle von ERF Bibleserver, None wenn sie dort fehlt"""
+    scraper = BibleScraper()
+    parsed = scraper.parse_reference(reference)
+    result = scraper.scrape_bibleserver(parsed, translation) if parsed else None
+    return result['text'] if result else None
 
 def get_bible_text_from_bigs(reference):
     """Lädt spezifischen Bibelvers von Bibel in gerechter Sprache"""

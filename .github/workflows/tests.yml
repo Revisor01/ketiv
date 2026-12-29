@@ -30,13 +30,20 @@ jobs:
           npm test
 
       - name: API syntax
-        run: for f in api/*.php scripts/*.php tests/api/*.php; do php -l "$f"; done
+        run: for f in api/*.php api/lib/*.php scripts/*.php tests/api/*.php; do php -l "$f"; done
 
       - name: API tests
         run: |
           php tests/api/admin_login_test.php
           php tests/api/api_key_test.php
+          php tests/api/bibelstellen_test.php
           php tests/api/church_events_test.php
           php tests/api/church_events_update_test.php
           php tests/api/losungen_db_test.php
           php tests/api/tageslosung_test.php
+
+      - name: Scraper tests
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -q requests beautifulsoup4
+          /tmp/venv/bin/python -m unittest discover tests/scraper
