@@ -39,6 +39,7 @@ jobs:
           php tests/api/bibelstellen_test.php
           php tests/api/church_events_test.php
           php tests/api/church_events_update_test.php
+          php tests/api/kirchenjahr_test.php
           php tests/api/losungen_db_test.php
           php tests/api/tageslosung_test.php
 
