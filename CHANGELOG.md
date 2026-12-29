@@ -12,6 +12,7 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 - Das Widget lässt sich in Farbe, Schrift und Auswahl der Verse an die eigene Seite anpassen oder füllt vorhandenes Markup der Seite.
 
 ### Behoben
+- Die Tageslosung in der Bibel in gerechter Sprache zeigt wieder deren Text; seit Ende Oktober stand dort der Luthertext.
 - Im Kirchenjahr 2026/27 stehen am 17., 24. und 31. Januar 2027 jetzt der 2., 3. und letzte Sonntag nach Epiphanias mit ihren Texten.
 - Die Tageslosung in anderen Übersetzungen als Luther brachte an manchen Tagen den ersten Vers des Kapitels statt des richtigen, zum Beispiel bei Johannes 15,4.
 - Bei Losungen aus mehreren einzelnen Versen wie Psalm 107,10.13.15 fehlten in anderen Übersetzungen alle Verse nach dem ersten.

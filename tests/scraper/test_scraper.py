@@ -77,6 +77,12 @@ class Bigs(unittest.TestCase):
         self.assertEqual(ergebnis['text'], 'Erste Zeile, zweite Güte. Sieben, Lebendige.')
         self.assertEqual(abrufe, 1)
 
+    def test_tageslosung_liest_das_aktuelle_seitengeruest(self):
+        seite = '<div class="bibeltext"><span class="vers">6</span>Sechs.<br> <span class="vers">7</span>Sieben.</div>'
+        with mock.patch.object(bible_scraper.requests, 'get', return_value=antwort(seite)):
+            self.assertEqual(scraper.get_bible_text_from_bigs('Psalm 69,6'), 'Sechs.')
+            self.assertIsNone(scraper.get_bible_text_from_bigs('Psalm 69,9'))
+
     def test_langes_kapitel_ueber_mehrere_seiten(self):
         def seite(von, bis, weiter):
             verse = ''.join(f'<span class="vers">{n}</span>T{n} ' for n in range(von, bis + 1))
