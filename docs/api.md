@@ -42,7 +42,7 @@ curl -H "X-API-Key: your-key" "https://api.example.com/?translation=HFA"
 
 | Datei | Zweck |
 |-------|-------|
-| `bible_search.php` | Bibelstelle in einer Übersetzung, z. B. `?reference=Johannes 3,16&translation=LUT` |
+| `bible_search.php` | Bibelstelle in einer Übersetzung, z. B. `?reference=Johannes 3,16&translation=LUT`; auch über Kapitelgrenzen (`Jesaja 63,15-64,3`, höchstens zehn Kapitel), dann nennt jeder Eintrag in `verses` zusätzlich sein `chapter` |
 | `church_events.php` | liturgische Termine aus der Datenbank |
 | `admin.php` | Verwaltung für die Weboberfläche; `?action=login` (POST) prüft Benutzername und Passwort und setzt ein Sitzungs-Cookie (nach 10 Versuchen in 15 Minuten je Adresse 429 mit `Retry-After`), `?action=session` nennt den angemeldeten Benutzer, `?action=logout` (POST) beendet die Sitzung |
 
@@ -72,31 +72,31 @@ Tageslosung (`/`), Bibelstellensuche und `church_events.php` verlangen einen API
 |------|------|--------|
 | `NIV` | **New International Version** | geprüft |
 | `ESV` | **English Standard Version** | geprüft |
-| `NLT` | **New Living Translation** | nicht geprüft |
-| `MSG` | **The Message** | nicht geprüft |
-| `CEV` | **Contemporary English Version** | nicht geprüft |
-| `GNT` | **Good News Translation** | nicht geprüft |
-| `NKJV` | **New King James Version** | nicht geprüft |
-| `KJV` | **King James Version** | nicht geprüft |
-| `NASB` | **New American Standard Bible** | nicht geprüft |
-| `CSB` | **Christian Standard Bible** | nicht geprüft |
+| `NLT` | **New Living Translation** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `MSG` | **The Message** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `CEV` | **Contemporary English Version** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `GNT` | **Good News Translation** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `NKJV` | **New King James Version** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `KJV` | **King James Version** | geprüft |
+| `NASB` | **New American Standard Bible** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `CSB` | **Christian Standard Bible** | fehlt bei der Quelle, geliefert wird der Luthertext |
 
 #### Französisch
 | Code | Name | Status |
 |------|------|--------|
 | `LSG` | **Louis Segond 1910** | geprüft |
-| `BDS` | **Bible du Semeur** | nicht geprüft |
-| `S21` | **Segond 21** | nicht geprüft |
+| `BDS` | **Bible du Semeur** | geprüft |
+| `S21` | **Segond 21** | geprüft |
 
 #### Spanisch
 | Code | Name | Status |
 |------|------|--------|
-| `RVR60` | **Reina-Valera 1960** | nicht geprüft |
-| `NVI` | **Nueva Versión Internacional** | nicht geprüft |
-| `DHH` | **Dios Habla Hoy** | nicht geprüft |
-| `RVR95` | **Reina-Valera 1995** | nicht geprüft |
-| `LBLA` | **La Biblia de las Américas** | nicht geprüft |
-| `NVT` | **Nueva Traducción Viviente** | nicht geprüft |
+| `RVR60` | **Reina-Valera 1960** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `NVI` | **Nueva Versión Internacional** | geprüft |
+| `DHH` | **Dios Habla Hoy** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `RVR95` | **Reina-Valera 1995** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `LBLA` | **La Biblia de las Américas** | fehlt bei der Quelle, geliefert wird der Luthertext |
+| `NVT` | **Nueva Traducción Viviente** | fehlt bei der Quelle, geliefert wird der Luthertext |
 
 ## Antwort-Format
 

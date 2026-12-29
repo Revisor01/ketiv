@@ -12,6 +12,13 @@ die Versionierung folgt [Semantic Versioning](https://semver.org/lang/de/).
 - Das Widget lässt sich in Farbe, Schrift und Auswahl der Verse an die eigene Seite anpassen oder füllt vorhandenes Markup der Seite.
 
 ### Behoben
+- Die Tageslosung in anderen Übersetzungen als Luther brachte an manchen Tagen den ersten Vers des Kapitels statt des richtigen, zum Beispiel bei Johannes 15,4.
+- Bei Losungen aus mehreren einzelnen Versen wie Psalm 107,10.13.15 fehlten in anderen Übersetzungen alle Verse nach dem ersten.
+- Bibelstellen über mehrere Kapitel wie Jesaja 63,15–64,3 oder Jesaja 52,13–15; 53,1–12 liefern jetzt den ganzen Abschnitt; bisher kam ein falscher Text.
+- Fasst eine Übersetzung Verse zusammen oder lässt sie einen aus, steht der Text nicht mehr doppelt da.
+- Von der Übersetzung ergänzte Wörter in Klammern bleiben im Text, vorher fehlten sie im Satz.
+- Die Bibelsuche findet wieder Texte der Bibel in gerechter Sprache, auch ganze lange Kapitel.
+- Bei Büchern mit nur einem Kapitel meint „Philemon 1-3“ jetzt die Verse 1 bis 3.
 - Die Startseite zeigt die Tageslosung wieder; sie fragte beim falschen Pfad nach.
 - Änderungen an Kirchenjahres-Terminen in der Verwaltung ließen sich nicht speichern; der Server brach jede Anfrage mit einem Fehler ab.
 - Die tägliche Losung wurde nicht mehr angezeigt: die Anwendung meldete sich mit

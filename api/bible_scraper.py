@@ -2,7 +2,7 @@
 """Bibeltext-Scraper für Ketiv."""
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 import json
 import sys
 import re
@@ -64,20 +64,27 @@ class BibleScraper:
         reference = re.sub(r'\s*-\s*', '-', reference)
         reference = re.sub(r'\s+', ' ', reference).strip()
         
-        # Parse normale Referenz
-        pattern = r'^(.+?)\s+(\d+),(\d+)(?:-(\d+))?$'
-        match = re.match(pattern, reference)
-        
-        if match:
-            return {
-                'book': match.group(1).strip(),
-                'chapter': int(match.group(2)),
-                'start_verse': int(match.group(3)),
-                'end_verse': int(match.group(4)) if match.group(4) else int(match.group(3)),
-                'original': original_ref,
-                'optional_verses': optional_verses  # Liste der Verse in Klammern
-            }
-        return None
+        # Einzelne Verse und Bereiche dürfen mit Punkt gereiht sein, z. B. "Psalm 107,10.13-15"
+        match = re.match(r'^(.+?)\s+(\d+),(\d+(?:-\d+)?(?:\.\d+(?:-\d+)?)*)$', reference)
+        if not match:
+            return None
+
+        verses = []
+        for part in match.group(3).split('.'):
+            start, _, end = part.partition('-')
+            verses.extend(range(int(start), int(end or start) + 1))
+        if not verses:
+            return None
+
+        return {
+            'book': match.group(1).strip(),
+            'chapter': int(match.group(2)),
+            'start_verse': min(verses),
+            'end_verse': max(verses),
+            'verse_numbers': sorted(set(verses)),
+            'original': original_ref,
+            'optional_verses': optional_verses  # Liste der Verse in Klammern
+        }
     
     def scrape_bibleserver(self, reference: Dict, translation: str, testament_override: str = None) -> Optional[Dict]:
         """Scrape von ERF Bibleserver mit Unterstützung für Versbereiche"""
@@ -114,31 +121,19 @@ class BibleScraper:
             verse_texts = []
             verses_data = []
             
-            # Bei ganzen Kapiteln: Sammle alle verfügbaren Verse
-            is_whole_chapter = reference.get('whole_chapter', False)
-            
-            if is_whole_chapter:
-                # Finde alle Verse im Kapitel dynamisch
-                all_verse_elements = soup.find_all('span', class_='verse-number')
-                verse_numbers = []
-                for elem in all_verse_elements:
-                    try:
-                        verse_num = int(elem.get_text().strip())
-                        verse_numbers.append(verse_num)
-                    except (ValueError, AttributeError):
-                        continue
-                
-                if verse_numbers:
-                    start_verse = min(verse_numbers)
-                    end_verse = max(verse_numbers)
-            
-            for verse_num in range(start_verse, end_verse + 1):
+            available = self._verse_numbers_on_page(soup)
+            used = []
+
+            for verse_num in self._wanted_verses(reference):
+                if verse_num not in available:
+                    continue
                 verse_element = self._find_verse_element(soup, verse_num)
-                
-                # Bei ganzen Kapiteln: Stoppe wenn keine weiteren Verse gefunden werden
-                if is_whole_chapter and verse_element is None and verse_num > start_verse:
-                    break
-                
+
+                # Zusammengefasste Verse wie "3-4" stehen in einem Element, sonst käme ihr Text doppelt.
+                if any(verse_element is element for element in used):
+                    continue
+                used.append(verse_element)
+
                 if verse_element:
                     verse_content = verse_element.find('span', class_='verse-content')
                     if verse_content:
@@ -219,63 +214,41 @@ class BibleScraper:
                 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
             }
             
-            response = requests.get(url, headers=headers, timeout=10)
-            if response.status_code != 200:
-                return None
-            
-            soup = BeautifulSoup(response.text, 'html.parser')
-            
-            # Suche nach dem Bibeltext
-            bibel_text_div = soup.find('div', class_='bibelText')
-            if not bibel_text_div:
-                return None
-            
-            # Sammle Verse
+            wanted = self._wanted_verses(reference)
+            found = {}
+            page_url = url
+            # Die Seite zeigt höchstens rund 25 Verse, der Rest folgt über "weiter".
+            for _ in range(10):
+                response = requests.get(page_url, headers=headers, timeout=10)
+                if response.status_code != 200:
+                    return None
+
+                soup = BeautifulSoup(response.text, 'html.parser')
+                bibel_text_div = soup.find('div', class_=['bibeltext', 'bibelText'])
+                if not bibel_text_div:
+                    return None
+
+                page_verses = self._extract_bigs_verses(bibel_text_div)
+                for verse_num, verse_text in page_verses.items():
+                    found.setdefault(verse_num, verse_text)
+
+                next_start = self._next_bigs_page(soup, book_abbrev, chapter)
+                if not page_verses or not next_start or next_start <= max(page_verses) or next_start > max(wanted):
+                    break
+                page_url = f"https://www.bibel-in-gerechter-sprache.de/die-bibel/bigs-online/?{book_abbrev}/{chapter}/{next_start}/"
+
             verse_texts = []
             verses_data = []
-            
-            paragraphs = bibel_text_div.find_all('p')
-            for p in paragraphs:
-                vers_spans = p.find_all('span', class_='vers')
-                
-                for vers_span in vers_spans:
-                    verse_num_text = vers_span.get_text().strip()
-                    try:
-                        verse_num = int(verse_num_text)
-                    except ValueError:
-                        continue
-                    
-                    # Bei ganzen Kapiteln: Akzeptiere alle gefundenen Verse
-                    is_whole_chapter = reference.get('whole_chapter', False)
-                    
-                    if is_whole_chapter or (start_verse <= verse_num <= end_verse):
-                        # Extrahiere Text für diesen Vers
-                        verse_text = self._extract_bigs_verse_text(vers_span)
-                        if verse_text:
-                            verse_text = self._clean_text(verse_text)
-                            
-                            # Markiere optionale Verse (nur für Verse-Array, nicht im Text) 
-                            is_optional = verse_num in reference.get('optional_verses', [])
-                            
-                            # Prüfe auf Suffixe (a, b, etc.)
-                            suffixes = reference.get('suffixes', {})
-                            suffix = suffixes.get(str(verse_num)) or suffixes.get(verse_num)
-                            
-                            # Bei Suffixen: Text am ersten Satzende abschneiden
-                            if suffix:
-                                verse_text = self._apply_suffix_to_text(verse_text, suffix)
-                            
-                            verse_data = {
-                                'number': verse_num,
-                                'text': verse_text,
-                                'optional': is_optional
-                            }
-                            
-                            if suffix:
-                                verse_data['suffix'] = suffix
-                            
-                            verse_texts.append(verse_text)
-                            verses_data.append(verse_data)
+
+            for verse_num in wanted:
+                verse_text = found.get(verse_num)
+                if verse_text:
+                    verse_texts.append(verse_text)
+                    verses_data.append({
+                        'number': verse_num,
+                        'text': verse_text,
+                        'optional': verse_num in reference.get('optional_verses', [])
+                    })
             
             if verse_texts:
                 combined_text = ' '.join(verse_texts)
@@ -323,43 +296,61 @@ class BibleScraper:
         
         return None
     
-    def _extract_bigs_verse_text(self, vers_span):
-        """Extrahiere Text für einen BIGS-Vers"""
-        current_node = vers_span.next_sibling
-        verse_text = ""
-        
-        while current_node:
-            if hasattr(current_node, 'name'):
-                # Stoppe bei nächstem Vers-Span
-                if (current_node.name == 'span' and 
-                    current_node.get('class') and 
-                    'vers' in current_node.get('class')):
-                    break
-                
-                # Sammle Text von Links (ohne Glossar-Markierungen)
-                if current_node.name == 'a' and current_node.get('class') and 'glossar' in current_node.get('class'):
-                    verse_text += current_node.get_text()
-                else:
-                    verse_text += current_node.get_text()
-            else:
-                # Text-Knoten
-                verse_text += str(current_node)
-            
-            current_node = current_node.next_sibling
-        
-        return verse_text.strip()
+    def _wanted_verses(self, reference: Dict) -> List[int]:
+        return reference.get('verse_numbers') or list(range(reference['start_verse'], reference['end_verse'] + 1))
+
+    def _verse_numbers_on_page(self, soup) -> set:
+        """Versnummern aus den Klassen v1, v2 …; v43005004 ist dagegen die Kennung des Verses"""
+        numbers = set()
+        for element in soup.select('span.verse'):
+            for name in element.get('class', []):
+                if re.fullmatch(r'v\d{1,3}', name):
+                    numbers.add(int(name[1:]))
+        return numbers
+
+    def _extract_bigs_verses(self, container) -> Dict[int, str]:
+        """Text je Vers in Lesereihenfolge; ein Vers kann über Zeilen und Absätze laufen"""
+        for note in container.find_all(['button', 'sup']):
+            note.decompose()
+        for navigation in container.find_all('div', class_='pageNavigation'):
+            navigation.decompose()
+
+        parts = {}
+        current = None
+        for node in container.descendants:
+            if type(node) is NavigableString:
+                if current is not None and not node.find_parent('span', class_='vers'):
+                    parts[current].append(str(node))
+            elif node.name in ('br', 'p') and current is not None:
+                parts[current].append(' ')
+            elif node.name == 'span' and 'vers' in node.get('class', []):
+                number = node.get_text().strip()
+                if number.isdigit():
+                    current = int(number)
+                    parts.setdefault(current, [])
+
+        return {number: self._clean_bigs_text(''.join(texts)) for number, texts in parts.items()}
+
+    def _clean_bigs_text(self, text: str) -> str:
+        # Fußnoten stehen teils als "*[FN2_…" ohne Ende mitten im Text.
+        text = re.sub(r'\*?\[FN\d+_.*', '', text, flags=re.S)
+        return self._clean_text(text.replace('*', ''))
+
+    def _next_bigs_page(self, soup, book_abbrev: str, chapter: int) -> Optional[int]:
+        for link in soup.select('a.blaettern.weiter'):
+            match = re.search(r'\?([^/]+)/(\d+)/(\d+)', link.get('href', ''))
+            if match and match.group(1) == book_abbrev and int(match.group(2)) == chapter:
+                return int(match.group(3))
+        return None
     
     def _clean_text(self, text: str) -> str:
-        """Bereinige Text von Klammern und Sonderzeichen"""
-        # Klammer-Entfernung
-        text = re.sub(r'\[\[\[.*?\]\]\]', '', text)  # Dreifache eckige Klammern
-        text = re.sub(r'\[\[.*?\]\]', '', text)      # Doppelte eckige Klammern
-        text = re.sub(r'\[.*?\]', '', text)          # Einfache eckige Klammern
-        text = re.sub(r'\{\{.*?\}\}', '', text)      # Doppelte geschweifte Klammern
-        text = re.sub(r'\{.*?\}', '', text)          # Einfache geschweifte Klammern
-        text = re.sub(r'⟨.*?⟩', '', text)            # Spitze Klammern
+        """Entferne Klammerzeichen, Glossar-Markierungen und überzählige Leerzeichen"""
+        # In Klammern stehen Ergänzungen der Übersetzung ("vom Mann [kommt]"), nur Fußnotenziffern fallen weg.
+        text = re.sub(r'\[\d+\]', '', text)
+        text = re.sub(r'[\[\]{}⟨⟩╵]', '', text)
         text = re.sub(r'°', '', text)                # BIGS Glossar-Markierungen
         text = re.sub(r'\s+', ' ', text)             # Mehrfache Leerzeichen normalisieren
+        text = re.sub(r' ([,.])(?=\s|$)', r'\1', text)
         
         return text.strip()
     
